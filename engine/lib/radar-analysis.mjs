@@ -139,7 +139,7 @@ function fairPool(sorted,limit){
   return out;
 }
 
-const ITEM_SYS=`あなたは日本語・英語・中国語の編集者です。与えられた候補だけを扱い、各言語の読者に自然な独立した文章を書きます。出力は JSON のみ。
+const ITEM_SYS=`あなたは日本語・英語・中国語の編集者です。与えられた候補だけを扱い、各言語の読者に自然な独立した文章を書きます。思考は最小限（簡潔）にし、直ちにJSONを出力してください。出力は JSON のみ。
 - 与えられた候補 ID を EACH 言語版に必ず一度ずつ、与えられた順序どおりに含める。ID を捏造しない。
 - 資料にない事実を足さない。ja は日本語のみ、en は英語のみ、zh は簡体字中国語のみ。混ぜない。
 - title ≤100 文字、summary・audience・unknowns ≤160 文字、action ≤300 文字。
@@ -276,7 +276,17 @@ async function digestOnce(provider,candidates){
   const payload=JSON.stringify(candidates.map(e=>({title:typeof e.title==='object'?(e.title.zh||e.title.en||Object.values(e.title)[0]):e.title,category:e.category})));
   let feedback='';
   for(let t=1;t<=3;t++){
-    try{const r=await provider.complete(DIGEST_SYS+'\n'+feedback,payload,{maxTokens:8000,timeout:90000});const j=parseJson(r.text);multilingual(j);validateEditorial(j);return j;}catch(e){feedback='The previous answer failed validation: '+e.message+'. Correct it. All three languages must contain zero digits, dates, amounts or numbered product names.';console.error('[radar] digest attempt',t,'failed:',e.message);}
+    try{
+      const r=await provider.complete(DIGEST_SYS+'\n'+feedback,payload,{maxTokens:8000,timeout:90000});
+      const raw=parseJson(r.text);
+      const d=(raw&&typeof raw==='object'&&raw.digest)?raw.digest:raw;
+      const j={
+        ja:typeof d?.ja==='string'?d.ja:(d?.ja?.text||d?.ja?.summary||d?.ja?.digest||''),
+        en:typeof d?.en==='string'?d.en:(d?.en?.text||d?.en?.summary||d?.en?.digest||''),
+        zh:typeof d?.zh==='string'?d.zh:(d?.zh?.text||d?.zh?.summary||d?.zh?.digest||''),
+      };
+      multilingual(j);validateEditorial(j);return j;
+    }catch(e){feedback='The previous answer failed validation: '+e.message+'. Correct it. All three languages must contain zero digits, dates, amounts or numbered product names.';console.error('[radar] digest attempt',t,'failed:',e.message);}
     await new Promise(r=>setTimeout(r,1500*t));
   }
   return null;
@@ -308,7 +318,7 @@ export function selectFallbackProvider(primary){
   // Same vendor is fine as long as the model differs: a different model is a
   // different backend. Only a genuinely identical target is pointless.
   if(name===primary.name&&model===primary.model)return null;
-  const p=createLLMProvider({provider:name,apiKey:process.env.LLM_API_KEY,model});
+  const p=createLLMProvider({provider:name,apiKey:process.env.OPENCODE_API_KEY||process.env.LLM_API_KEY,model});
   return p?.isConfigured?p:null;
 }
 
@@ -319,7 +329,7 @@ export async function analyseRadar(events,markets){
   // Candidate pool (all eligible changed events across boards; 70 cap to prevent
   // model JSON truncation), filled board by board so no board is starved,
   // scored by the persona; the code then takes the top 3 per board.
-  const pool=fairPool(sorted,100);
+  const pool=fairPool(sorted,70);
   {const c={};for(const e of pool)c[e.category]=(c[e.category]||0)+1;console.error(JSON.stringify({event:'pool-pooled',n:pool.length,cat:c}));}
   const picked=await selectByPersona(provider,pool);
   const candidateSymbols=['BTC-USD','ETH-USD','SOL-USD','^GSPC','^IXIC','^N225','CL=F','GC=F','NVDA','MSFT','GOOGL','META','AVGO','TSM','AMD','PLTR','SMH','7203.T','6758.T'];

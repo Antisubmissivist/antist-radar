@@ -13,14 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      # Analysis runs on OpenCode Go: DeepSeek V4.1 Flash as the primary (fastest
-      # and most consistent on the real scoring prompt) and GLM-5.3-Flash as the
-      # sibling fallback. Both use the one OPENCODE_API_KEY.
-      LLM_PROVIDER: opencode
-      LLM_MODEL: deepseek-v4.1-flash
+      # Analysis runs on MiniMax M3.1 Flash (official direct API):
+      # Fallback is OpenCode Go with DeepSeek V4.1 Flash.
+      LLM_PROVIDER: minimax
+      LLM_MODEL: MiniMax-M3.1-Flash
+      MINIMAX_API_KEY: ${{ secrets.MINIMAX_API_KEY || secrets.LLM_API_KEY }}
+      LLM_API_KEY: ${{ secrets.MINIMAX_API_KEY || secrets.LLM_API_KEY }}
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       RADAR_LLM_FALLBACK_PROVIDER: opencode
-      RADAR_LLM_FALLBACK_MODEL: glm-5.3-flash
+      RADAR_LLM_FALLBACK_MODEL: deepseek-v4.1-flash
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
       FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
       EIA_API_KEY: ${{ secrets.EIA_API_KEY }}

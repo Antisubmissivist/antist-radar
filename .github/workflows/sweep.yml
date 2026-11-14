@@ -1,7 +1,7 @@
-name: Hourly radar sweep
+name: Radar sweep (every 5 hours)
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 */5 * * *'
   workflow_dispatch:
 permissions:
   contents: read

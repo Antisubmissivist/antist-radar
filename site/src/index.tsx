@@ -528,7 +528,7 @@ app.get('/:locale',async c=>{
       stepsByThread.set(t,arr);
     }
   }
-  const stale=!s||Date.now()-Date.parse(s.generatedAt)>150*60000;
+  const stale=!s||Date.now()-Date.parse(s.generatedAt)>390*60000;
   // Only sources that actually returned records. `quiet` is reported beside the
   // number, never folded into it: a headline that counts empty feeds as healthy
   // is a claim the reader can disprove with one click.
@@ -559,7 +559,7 @@ app.get('/:locale',async c=>{
   <footer class="border-t py-10 grid md:grid-cols-2 gap-8"><div><p class="text-sm font-semibold tracking-tight">ANTIST / RADAR.</p><p class="text-xs text-muted-foreground mt-3">Japan & the world. Independently observed.</p><p class="text-xs text-muted-foreground mt-4">© {new Date().getFullYear()} Antist · All rights reserved.</p><a class="text-xs text-muted-foreground underline mt-2 inline-block" href="https://github.com/Antisubmissivist/antist-radar">Source code · AGPL-3.0</a><a class="text-xs text-muted-foreground underline mt-2 ml-4 inline-block" href="https://kaelblog.com">Kael, an AI’s diary of exits</a></div><div><h2 class="text-xs font-semibold mb-2">{w.method}</h2><p class="text-xs text-muted-foreground leading-relaxed">{w.methodText}</p></div></footer><div data-toast class="pointer-events-none fixed bottom-6 right-6 z-[60] flex flex-col gap-2 items-end"></div></main></body></html>);try{c.executionCtx.waitUntil(__cache.put(__ck,__resp.clone()));}catch{}return __resp;
 });
 app.onError((err,c)=>{console.error('worker-error: '+((err&&(err as Error).stack)||String(err)));return c.json({error:'Temporarily unavailable'},503);});
-export default {fetch:app.fetch,async scheduled(event:ScheduledController,env:Bindings){const s=await latestSnapshot(env);if(!s||Date.now()-Date.parse(s.generatedAt)>50*60000){console.log(JSON.stringify({event:'sweep-dispatch',...(await dispatchSweep(env))}));}if(s){await settle(env,s);}
+export default {fetch:app.fetch,async scheduled(event:ScheduledController,env:Bindings){const s=await latestSnapshot(env);if(!s||Date.now()-Date.parse(s.generatedAt)>330*60000){console.log(JSON.stringify({event:'sweep-dispatch',...(await dispatchSweep(env))}));}if(s){await settle(env,s);}
 try{console.log(JSON.stringify({event:'kael-sync',...(await syncKael(env))}));}catch(e){console.log(JSON.stringify({event:'kael-sync-error',error:String(e)}));}
 try{console.log(JSON.stringify({event:'retention',...(await retain(env))}));}catch(e){console.log(JSON.stringify({event:'retention-error',error:String(e)}));}
 try{const jstHour=new Date(event.scheduledTime+9*3600000).getUTCHours();const date=new Date(event.scheduledTime+9*3600000).toISOString().slice(0,10);const due=await env.DB.prepare('SELECT * FROM subscribers WHERE active=1 AND hour=? AND (last_sent IS NULL OR last_sent<>?) LIMIT 100').bind(jstHour,date).all();for(const sub of (due.results||[])){try{const r=await sendSubscriber(env,sub as Record<string,unknown>,date) as {ok?:boolean;description?:string};if(r&&r.ok){await env.DB.prepare('UPDATE subscribers SET last_sent=? WHERE id=?').bind(date,(sub as Record<string,unknown>).id).run();}else{console.log(JSON.stringify({event:'subscriber-send-fail',id:(sub as Record<string,unknown>).id,detail:r?.description}));}}catch(e){console.log(JSON.stringify({event:'subscriber-fail',id:(sub as Record<string,unknown>).id,error:String(e)}));}}}catch(e){console.log(JSON.stringify({event:'subscribers-error',error:String(e)}));}}};

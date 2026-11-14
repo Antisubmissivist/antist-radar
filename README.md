@@ -12,4 +12,4 @@ The public dataset excludes personal positions, precise locations, individual ma
 
 ## Automation
 
-The sweep workflow collects hourly; deployment runs when site or shared publication code changes. Runtime data is published through an authenticated Worker ingestion route, archived in R2 and recorded in D1. Never run integration tests against a production destination without configuring that destination intentionally.
+The sweep workflow collects every 5 hours; deployment runs when site or shared publication code changes. Runtime data is published through an authenticated Worker ingestion route, archived in R2 and recorded in D1. Never run integration tests against a production destination without configuring that destination intentionally.

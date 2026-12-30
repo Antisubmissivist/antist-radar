@@ -38,7 +38,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           KAEL_TELEGRAM_BOT_TOKEN: ${{ secrets.KAEL_TELEGRAM_BOT_TOKEN }}
           KAEL_TELEGRAM_CHAT_ID: ${{ secrets.KAEL_TELEGRAM_CHAT_ID }}
-          KAEL_TELEGRAM_THREAD_ID: ${{ secrets.KAEL_TELEGRAM_THREAD_ID }}
+          KAEL_TELEGRAM_THREAD_ID: "2"
           FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
           FAILED_WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
           FAILED_WORKFLOW_PATH: ${{ github.event.workflow_run.path }}

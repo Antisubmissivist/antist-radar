@@ -1,10 +1,12 @@
 // MiniMax Provider — raw fetch, no SDK
-// Uses MiniMax's OpenAI-compatible Chat Completions API with MiniMax-M3.1-Flash
+// Uses MiniMax's OpenAI-compatible Chat Completions API with MiniMax-M4
 
 import { LLMProvider } from './provider.mjs';
 
 // Extra output budget reserved for the model's chain of thought reasoning.
-// Live measurements show M3.1 Flash uses ~3,000 to ~8,000 reasoning tokens on dense tasks.
+// Live measurements (2026-12-04, 40-item scoring pool): M4 used 6,303-8,377
+// reasoning tokens, M3.1 Flash 4,196. Thinking shares max_tokens with the answer,
+// so an empty content string means the budget was eaten by reasoning.
 const REASONING_HEADROOM = parseInt(process.env.MINIMAX_REASONING_HEADROOM) || 16000;
 
 export class MiniMaxProvider extends LLMProvider {
@@ -12,7 +14,7 @@ export class MiniMaxProvider extends LLMProvider {
     super(config);
     this.name = 'minimax';
     this.apiKey = process.env.MINIMAX_API_KEY || process.env.LLM_API_KEY || config.apiKey;
-    this.model = config.model || 'MiniMax-M3.1-Flash';
+    this.model = config.model || 'MiniMax-M4';
   }
 
   get isConfigured() { return !!this.apiKey; }

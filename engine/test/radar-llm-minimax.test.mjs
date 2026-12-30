@@ -8,7 +8,7 @@ describe('MiniMaxProvider', () => {
   it('should set defaults correctly', () => {
     const provider = new MiniMaxProvider({ apiKey: 'sk-test' });
     assert.equal(provider.name, 'minimax');
-    assert.equal(provider.model, 'MiniMax-M3.1-Flash');
+    assert.equal(provider.model, 'MiniMax-M4');
     assert.equal(provider.isConfigured, true);
   });
 

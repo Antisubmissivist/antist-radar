@@ -304,6 +304,7 @@ async function main() {
   const runUrl = process.env.FAILED_RUN_URL || `https://github.com/${repo}/actions/runs/${runId}`;
   const runAttempt = Number(process.env.FAILED_RUN_ATTEMPT || '1');
   const headBranch = process.env.FAILED_HEAD_BRANCH || '';
+  const defaultBranch = String(process.env.DEFAULT_BRANCH || 'main').trim() || 'main';
   const headCommitMsg = process.env.FAILED_HEAD_COMMIT_MSG || '';
   const autoMerge = String(process.env.AUTO_MERGE || 'false').toLowerCase() === 'true';
   const verifyCmd = String(process.env.VERIFY_CMD || '').trim();
@@ -416,15 +417,15 @@ async function main() {
           '-m',
           `fix(ci-healer): ${diagnosis.summary_zh.slice(0, 68)} [skip-autofix]`,
         ]);
-        execFileSync('git', ['push', 'origin', 'HEAD:main']);
-        console.log('[ci-healer] Verified auto-fix pushed to main.');
+        execFileSync('git', ['push', 'origin', `HEAD:${defaultBranch}`]);
+        console.log(`[ci-healer] Verified auto-fix pushed to ${defaultBranch}.`);
 
         // Re-dispatch the failed workflow cleanly if it's a workflow file path
         const wfFile = workflowPath ? path.basename(workflowPath) : '';
         if (wfFile) {
           const disp = await ghApi(`/repos/${repo}/actions/workflows/${wfFile}/dispatches`, {
             method: 'POST',
-            body: { ref: 'main' },
+            body: { ref: defaultBranch },
           });
           console.log(`[ci-healer] Re-dispatched ${wfFile}: HTTP ${disp.status}`);
         }
@@ -445,7 +446,7 @@ async function main() {
           body: {
             title: `fix(ci-healer): ${diagnosis.summary_zh.slice(0, 72)}`,
             head: branch,
-            base: 'main',
+            base: defaultBranch,
             body: `Automated verified fix for failed run ${runUrl}.\n\n- **Root cause**: ${diagnosis.summary_zh}\n- **Touched files**: ${applied.touched.join(', ')}\n- **Verification**: \`${verifyCmd || 'passed'}\``,
           },
         });

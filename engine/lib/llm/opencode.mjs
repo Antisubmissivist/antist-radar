@@ -49,7 +49,7 @@ export class OpenCodeProvider extends LLMProvider {
   }
 
   async complete(systemPrompt, userMessage, opts = {}) {
-    const res = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
+    const res = await fetch('https://opencode.ai/inference/go/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

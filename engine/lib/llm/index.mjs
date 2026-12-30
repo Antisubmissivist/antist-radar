@@ -10,7 +10,6 @@ import { OllamaProvider } from "./ollama.mjs";
 import { GrokProvider } from "./grok.mjs";
 import { OpenCodeProvider } from "./opencode.mjs";
 import { WorkersAIProvider } from './workers-ai.mjs';
-import { MiniMaxProvider } from './minimax.mjs';
 
 export { LLMProvider } from "./provider.mjs";
 export { AnthropicProvider } from "./anthropic.mjs";
@@ -22,7 +21,6 @@ export { MistralProvider } from "./mistral.mjs";
 export { OllamaProvider } from "./ollama.mjs";
 export { GrokProvider } from "./grok.mjs";
 export { OpenCodeProvider } from "./opencode.mjs";
-export { MiniMaxProvider } from './minimax.mjs';
 
 /**
  * Create an LLM provider based on config.
@@ -55,8 +53,6 @@ export function createLLMProvider(llmConfig) {
       return new GrokProvider({ apiKey, model });
     case 'opencode':
       return new OpenCodeProvider({ apiKey, model });
-    case 'minimax':
-      return new MiniMaxProvider({ apiKey: apiKey || process.env.MINIMAX_API_KEY || process.env.LLM_API_KEY, model });
     default:
       console.warn(
         `[LLM] Unknown provider "${provider}". LLM features disabled.`,

@@ -1,0 +1,52 @@
+name: AI Self-Healer
+
+on:
+  workflow_run:
+    workflows:
+      - "Deploy radar"
+      - "Radar sweep (every 5 hours)"
+      - "Telegram brief"
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: write
+  pull-requests: write
+
+concurrency:
+  group: ai-self-healer-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  heal:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Diagnose, auto-fix, or escalate via Kael Telegram
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          KAEL_TELEGRAM_BOT_TOKEN: ${{ secrets.KAEL_TELEGRAM_BOT_TOKEN }}
+          KAEL_TELEGRAM_CHAT_ID: ${{ secrets.KAEL_TELEGRAM_CHAT_ID }}
+          KAEL_TELEGRAM_THREAD_ID: ${{ secrets.KAEL_TELEGRAM_THREAD_ID }}
+          FAILED_RUN_ID: ${{ github.event.workflow_run.id }}
+          FAILED_WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          FAILED_WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
+          FAILED_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          FAILED_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          FAILED_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FAILED_HEAD_COMMIT_MSG: ${{ github.event.workflow_run.head_commit.message }}
+          AUTO_MERGE: "true"
+          ALLOWED_PREFIXES: "engine/,site/src/"
+          VERIFY_CMD: "npm --prefix engine test"
+        run: node scripts/ci-healer.mjs

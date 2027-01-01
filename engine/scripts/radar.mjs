@@ -6,6 +6,7 @@ import {collectFeeds,usableEvidence,scrub,dropDownstreamXDuplicates} from '../ap
 import {changes,eventId,eligibility} from '../lib/decision-events.mjs';
 import {analyseRadar} from '../lib/radar-analysis.mjs';
 import {publicSnapshot} from '../lib/radar-contract.mjs';
+import {publishEdition} from '../lib/edition.mjs';
 const push=process.argv.includes('--push');
 const reuse=process.argv.includes('--reuse');
 const origin=process.env.RADAR_URL||'https://radar.antist.ai';
@@ -120,7 +121,11 @@ if(push){
   if(!process.env.RADAR_INGEST_TOKEN)throw new Error('Missing ingestion credential');
   const r=await fetch(origin+'/api/ingest',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${process.env.RADAR_INGEST_TOKEN}`},body:JSON.stringify(snapshot),signal:AbortSignal.timeout(60000)});
   const body=await r.json().catch(()=>null);
+  // Stop before the state is saved: it marks these stories as done, so saving it
+  // after a failed ingest would lose them for good while the run looks green.
+  if(!r.ok||!body?.ok)throw new Error(`Ingest failed: ${r.status} ${JSON.stringify(body)?.slice(0,300)}`);
   await atomic('runs/decision-state.json',delta.state);
   try{await fetch(origin+'/api/state',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${process.env.RADAR_INGEST_TOKEN}`},body:JSON.stringify(delta.state),signal:AbortSignal.timeout(15000)});}catch(e){console.error('[radar] remote state push skipped:',e.message);}
+  await publishEdition({origin,token:process.env.RADAR_INGEST_TOKEN,log:x=>console.log(JSON.stringify(x))});
   console.log(JSON.stringify({published:true,id:snapshot.id,events:snapshot.events.length,analysisUsage:analysis.usage,receipt:body}));
 }else console.log(JSON.stringify({dryRun:true,id:snapshot.id,events:snapshot.events.length,sources:snapshot.sources.length,sweepMs,analysisUsage:analysis.usage}));

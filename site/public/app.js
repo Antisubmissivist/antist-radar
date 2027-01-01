@@ -18,6 +18,23 @@ function filterEvents(){const query=search?.value.toLowerCase()||'';let shown=0;
   const no=$('[data-no-results]');if(no)no.hidden=shown!==0;}
 search?.addEventListener('input',filterEvents);
 
+/* ---------- archive search: one month of news, filtered here ---------- */
+async function archiveSearch(){const box=$('[data-archive-search]');if(!box)return;
+  const {category,none,more,action}=box.dataset;const labels=JSON.parse(box.dataset.labels);const query=box.dataset.archiveSearch.toLowerCase();
+  const note=t=>{box.innerHTML=`<p class="py-12 text-center text-muted-foreground">${esc(t)}</p>`;};
+  let all;try{const r=await fetch(`/api/search/${LANG}.json`);if(!r.ok)throw new Error(r.status);all=(await r.json()).events;}catch{note({zh:'搜索暂时不可用，请稍后再试。',ja:'検索を利用できません。しばらくしてからお試しください。',en:'Search is unavailable right now. Please try again later.'}[LANG]);return;}
+  const found=all.filter(e=>(category==='all'||e.category===category)&&`${e.title} ${e.summary} ${e.action}`.toLowerCase().concat(' ',e.more).includes(query));
+  const total=$('[data-archive-total]');if(total)total.textContent=String(found.length).padStart(2,'0');
+  if(!found.length){note(none);return;}
+  const day=at=>new Date(at).toLocaleDateString(LANG,{timeZone:'Asia/Tokyo',year:'numeric',month:'short',day:'numeric'});
+  const safe=u=>/^https?:/.test(u)?esc(u):'#';
+  const card=e=>`<article class="card card-hover p-5 relative"><div class="flex items-center justify-between mb-3"><span class="badge badge-secondary">${esc(labels[e.category]||e.category)}</span><span class="text-[11px] text-muted-foreground truncate">${esc(e.source)}</span></div><a href="${safe(e.url)}" target="_blank" rel="noopener noreferrer" class="group block"><h3 class="font-semibold leading-snug group-hover:text-primary transition-colors">${esc(e.title)} <span class="text-muted-foreground text-xs font-normal">↗</span></h3></a><p class="text-[11px] text-muted-foreground mt-1.5">${esc(day(e.at))}</p><p class="text-sm text-muted-foreground mt-2 leading-relaxed">${esc(e.summary)}</p>${e.action?`<div class="mt-4 rounded-lg border bg-muted/40 p-4"><p class="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1">${esc(action)}</p><p class="text-sm leading-relaxed">${esc(e.action)}</p></div>`:''}</article>`;
+  box.innerHTML=`<div class="grid md:grid-cols-2 gap-4"></div><button class="btn btn-outline btn-sm mt-4">${esc(more)}</button>`;
+  const grid=box.firstElementChild,next=box.lastElementChild;let shown=0;
+  const show=()=>{grid.insertAdjacentHTML('beforeend',found.slice(shown,shown+=40).map(card).join(''));next.hidden=shown>=found.length;};
+  next.addEventListener('click',show);show();}
+archiveSearch();
+
 /* ---------- signal boards: reorder + hide/show (cookie) ---------- */
 const BLS='radar-boards';let boardEdit=false;let dragBoard=null;let dragChip=null;
 function loadBoards(){try{const a=JSON.parse(cookie.get(BLS)||'null');if(Array.isArray(a)&&a.length)return a;}catch{}return null;}

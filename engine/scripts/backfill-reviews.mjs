@@ -1,6 +1,7 @@
 import '../apis/utils/env.mjs';
 import config from '../crucix.config.mjs';
 import {createLLMProvider} from '../lib/llm/index.mjs';
+import { publishEdition } from '../lib/edition.mjs';
 
 // One-time backfill: rewrite the "本站评价" of already-archived events so they
 // match the current single-lens, pure-assessment style. Safe to re-run.
@@ -19,7 +20,7 @@ const SYS = `你为《Antist Radar》写每条新闻的「本站评价」。固�
 
 let all = [];
 for (let page = 1; page <= 20; page++) {
-  const r = await fetch(`${base}/api/events?limit=100&offset=${(page - 1) * 100}`, { headers: { 'User-Agent': 'antist-radar-backfill/1.0' }, signal: AbortSignal.timeout(20000) });
+  const r = await fetch(`${base}/api/events?limit=100&page=${page}`, { headers: { 'User-Agent': 'antist-radar-backfill/1.0' }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error('events HTTP ' + r.status);
   const d = await r.json();
   all = all.concat(d.events || []);
@@ -48,3 +49,5 @@ for (const batch of chunk(all, 8)) {
   }
 }
 console.log(JSON.stringify({ reviewed: all.length, updated: done }));
+// The public pages are files made from the database, so a change only shows once they are made anew.
+if (done) await publishEdition({ origin: base, token, log: (x) => console.log(JSON.stringify(x)) });

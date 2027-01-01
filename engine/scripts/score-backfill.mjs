@@ -2,6 +2,7 @@ import '../apis/utils/env.mjs';
 import config from '../crucix.config.mjs';
 import { createLLMProvider } from '../lib/llm/index.mjs';
 import { selectionSystemPrompt } from '../lib/persona.mjs';
+import { publishEdition } from '../lib/edition.mjs';
 
 // Backfill relevance scores for every archived event that has none, using the
 // SAME persona prompt as the live sweep, then write them back via the Worker.
@@ -63,3 +64,5 @@ for (;;) {
   if (items.length < limitArg) break;
 }
 console.log(JSON.stringify({ done: true, scored: total, rounds: round }));
+// The public pages are files made from the database, so a change only shows once they are made anew.
+if (total) await publishEdition({ origin: base, token, log: (x) => console.log(JSON.stringify(x)) });

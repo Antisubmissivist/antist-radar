@@ -13,7 +13,6 @@ import {getMarkets,setWatchlist,searchSymbols} from './markets';
 type Bindings=Env & {RADAR_INGEST_TOKEN:string;TELEGRAM_BOT_TOKEN?:string;TELEGRAM_CHAT_ID?:string;GH_DISPATCH_TOKEN?:string;TG_WEBHOOK_SECRET?:string};
 type Snapshot=ReturnType<typeof publicSnapshot>;
 const app=new Hono<{Bindings:Bindings}>();
-const KEY='radar:public';
 const BOARDS=['ai','tech','japan-residence','japan-life','geopolitics','crypto','stocks','christianity'] as const;
 const STRIP=['BTC-USD','ETH-USD','SOL-USD','^GSPC','^IXIC','^N225','NVDA','^VIX'];
 const words={
@@ -255,13 +254,16 @@ async function syncKael(env:Bindings){try{const last=await env.DB.prepare('SELEC
 async function tgApi(token:string,method:string,body:unknown){try{const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});const j=await r.json() as Record<string,unknown>;if(!j.ok)console.log(JSON.stringify({event:'tg-api-fail',method,detail:j.description}));return j;}catch(e){console.log(JSON.stringify({event:'tg-api-error',method,error:String(e)}));return {ok:false,error:String(e)};}}
 function newSecret(){return crypto.randomUUID().replace(/-/g,'');}
 function normBoards(v:unknown){if(!Array.isArray(v))return [];return v.map(String).filter(b=>(BOARDS as readonly string[]).includes(b));}
-async function latestSnapshot(env:Bindings){try{const o=await env.ARCHIVE.get('snapshots/latest.json');if(o)return await o.json() as Snapshot;}catch{}try{const last=await env.DB.prepare('SELECT archive_key FROM sweeps ORDER BY fetched_at DESC LIMIT 1').first() as {archive_key?:string}|null;if(last?.archive_key){const o=await env.ARCHIVE.get(last.archive_key);if(o)return await o.json() as Snapshot;}}catch{}return env.MONITOR.get<Snapshot>(KEY,'json');}
+/** The last sweep as published: the digest, markets and source health live only here. One file, overwritten. */
+const LATEST='snapshots/latest.json';
+async function latestSnapshot(env:Bindings):Promise<Snapshot|null>{const o=await env.ARCHIVE.get(LATEST);return o?await o.json() as Snapshot:null;}
+const digestKey=(day:string)=>`digests/${day}.json`;
 // On-demand brief: rolling last 24h. Calendar-day windows are empty right after
 // JST midnight (the day's news has not accumulated yet), which made /brief show 0.
 // Same candidate set as the homepage (snapshot ∪ last-7-day archive) so the
 // Telegram digest and the site always agree on which 3 items lead each board.
 async function digestPayload(env:Bindings){const s=await latestSnapshot(env);const home=await editionHome(env);const byBoard=boardCandidates(home,s);const events=(BOARDS as readonly string[]).flatMap(b=>byBoard.get(b)||[]);const forecasts=home.forecasts.map(r=>({symbol:String(r.symbol),direction:r.direction==='above'?'above':'below',probability:Number(r.probability),dueAt:String(r.due_at),claim:JSON.parse(String(r.claim_json))}));return {generatedAt:(s&&s.generatedAt)||new Date().toISOString(),digest:(s&&s.digest)||null,events,forecasts};}
-async function dailyPayload(env:Bindings,date:string){const day=await editionFile<{events:any[];forecasts:unknown[]}>(env,`daily/${date}`)||{events:[],forecasts:[]};let digest:unknown=null;try{const obj=await env.ARCHIVE.get('snapshots/'+date+'.json');if(obj){const j=await obj.json() as {digest?:unknown};digest=(j&&j.digest)?j.digest:null;}else{const list=await env.ARCHIVE.list({prefix:'snapshots/'+date+'/',limit:200});const keys=((list.objects||[]) as {key:string}[]).map(o=>o.key).sort();const last=keys[keys.length-1];if(last){const o2=await env.ARCHIVE.get(last);if(o2){const j=await o2.json() as {digest?:unknown};digest=(j&&j.digest)?j.digest:null;}}}}catch{}return {date,generatedAt:date+'T00:00:00+09:00',digest,...day,count:day.events.length};}
+async function dailyPayload(env:Bindings,date:string){const day=await editionFile<{events:any[];forecasts:unknown[]}>(env,`daily/${date}`)||{events:[],forecasts:[]};const saved=await env.ARCHIVE.get(digestKey(date));const digest:unknown=saved?await saved.json():null;return {date,generatedAt:date+'T00:00:00+09:00',digest,...day,count:day.events.length};}
 async function sendSubscriber(env:Bindings,sub:Record<string,unknown>,date:string){
   const boards=normBoards((()=>{try{return JSON.parse(String(sub.boards||'[]'));}catch{return [];}})());
   const lang=String(sub.lang||'zh');
@@ -478,15 +480,14 @@ app.post('/api/ingest',async c=>{
   if(Number(c.req.header('Content-Length')||0)>700000)return c.json({ok:false},413);
   let s:Snapshot;try {const reader=c.req.raw.body?.getReader();if(!reader)return c.json({ok:false},400);const decoder=new TextDecoder();let raw='',size=0;for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>700000){await reader.cancel();return c.json({ok:false},413);}raw+=decoder.decode(value,{stream:true});}raw+=decoder.decode();s=publicSnapshot(JSON.parse(raw));}catch{return c.json({ok:false,reason:'invalid public payload'},400);}
   if(Math.abs(Date.now()-Date.parse(s.generatedAt))>7200000)return c.json({ok:false,reason:'stale publication'},409);
-  const current=await c.env.MONITOR.get<Snapshot>(KEY,'json');
+  const current=await latestSnapshot(c.env);
   if(current&&Date.parse(current.generatedAt)>Date.parse(s.generatedAt))return c.json({ok:false,reason:'out of order'},409);
-  const dayKey=`snapshots/${s.generatedAt.slice(0,10)}.json`;
+  // D1 is the one home of the news. R2 is written after it, never instead of it:
+  // the other order once left stories in R2 that the database never got.
   try{
     for(const f of (s.forecasts||[])){await c.env.DB.prepare('INSERT OR IGNORE INTO forecasts (id,created_at,due_at,symbol,baseline,direction,probability,claim_json,rationale_json,evidence_json) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(f.id,f.createdAt,f.dueAt,f.symbol,f.baseline,f.direction,f.probability,JSON.stringify(f.claim),JSON.stringify(f.rationale),JSON.stringify(f.evidence)).run();}
     for(const f of (s.forecasts||[])){const r=await c.env.DB.prepare('SELECT * FROM forecasts WHERE id=?').bind(f.id).first();if(r){f.createdAt=String(r.created_at);f.dueAt=String(r.due_at);f.symbol=String(r.symbol);f.baseline=Number(r.baseline);f.direction=r.direction==='above'?'above':'below';f.probability=Number(r.probability);f.claim=JSON.parse(String(r.claim_json));f.rationale=JSON.parse(String(r.rationale_json));f.evidence=JSON.parse(String(r.evidence_json));}}
   }catch(e:any){console.error(JSON.stringify({event:'d1-forecasts-fail',error:e.message}));}
-  await c.env.ARCHIVE.put(dayKey,JSON.stringify(s),{httpMetadata:{contentType:'application/json'}});
-  await c.env.ARCHIVE.put('snapshots/latest.json',JSON.stringify(s),{httpMetadata:{contentType:'application/json'}});
   try { await settle(c.env,s); } catch (e:any) { console.error(JSON.stringify({event:'settle-fail',error:e.message})); }
   const nowIso=new Date().toISOString();
 
@@ -513,12 +514,16 @@ app.post('/api/ingest',async c=>{
   const evStmts=(s.events||[]).map(e=>c.env.DB.prepare('INSERT INTO events (id,source,category,url,published_at,first_seen,last_seen,stage,deadline_at,change,title_json,summary_json,audience_json,action_json,unknowns_json,evidence,score,thread_id,thread_terms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen,source=excluded.source,category=excluded.category,url=excluded.url,published_at=excluded.published_at,stage=excluded.stage,deadline_at=excluded.deadline_at,change=excluded.change,title_json=excluded.title_json,summary_json=excluded.summary_json,audience_json=excluded.audience_json,action_json=excluded.action_json,unknowns_json=excluded.unknowns_json,evidence=excluded.evidence,score=excluded.score').bind(e.id,e.source,e.category,e.url,e.publishedAt||null,nowIso,nowIso,e.stage||null,e.deadlineAt||null,e.change||null,JSON.stringify(e.title),JSON.stringify(e.summary),JSON.stringify(e.audience),JSON.stringify(e.action),JSON.stringify(e.unknowns),e.evidence,e.score||0,threadOf.get(e.id)?.id||null,threadOf.get(e.id)?.terms||null));
   try{
     if(evStmts.length)await c.env.DB.batch(evStmts);
-    await c.env.DB.prepare('INSERT OR IGNORE INTO sweeps (id,fetched_at,published_at,source_count,healthy_count,event_count,archive_key) VALUES (?,?,?,?,?,?,?)').bind(s.id,s.generatedAt,new Date().toISOString(),s.sources.length,s.sources.filter(x=>['ok','quiet'].includes(x.status)).length,s.events.length,dayKey).run();
+    await c.env.DB.prepare('INSERT OR IGNORE INTO sweeps (id,fetched_at,published_at,source_count,healthy_count,event_count,archive_key) VALUES (?,?,?,?,?,?,?)').bind(s.id,s.generatedAt,new Date().toISOString(),s.sources.length,s.sources.filter(x=>['ok','quiet'].includes(x.status)).length,s.events.length,LATEST).run();
   }catch(e:any){
     // The engine must hear about it: it then keeps these stories as unpublished
     // and sends them again, instead of marking them done while nothing was saved.
     console.error(JSON.stringify({event:'d1-events-batch-fail',error:e.message}));return c.json({ok:false,reason:'events not saved'},503);
   }
+  const asJson={httpMetadata:{contentType:'application/json'}};
+  const day=new Date(Date.parse(s.generatedAt)+9*3600000).toISOString().slice(0,10);
+  await c.env.ARCHIVE.put(digestKey(day),JSON.stringify(s.digest),asJson);
+  await c.env.ARCHIVE.put(LATEST,JSON.stringify(s),asJson);
   return c.json({ok:true,id:s.id,archived:true});
   } catch(err:any) {
     console.error('INGEST_CRASH:', err);

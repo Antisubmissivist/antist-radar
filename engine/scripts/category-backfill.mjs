@@ -3,6 +3,7 @@ import config from '../crucix.config.mjs';
 import { createLLMProvider } from '../lib/llm/index.mjs';
 import { selectionSystemPrompt } from '../lib/persona.mjs';
 import { CATEGORIES } from '../lib/radar-contract.mjs';
+import { publishEdition } from '../lib/edition.mjs';
 
 // Re-file archived events under the board the model reads off the item, using
 // the SAME prompt the live sweep uses. Rows written before the sweep started
@@ -81,3 +82,5 @@ for (;;) {
   if (offset >= total) break;
 }
 console.log(JSON.stringify({ done: true, dry, scanned: seen, moved }));
+// The public pages are files made from the database, so a change only shows once they are made anew.
+if (moved && !dry) await publishEdition({ origin: base, token, log: (x) => console.log(JSON.stringify(x)) });

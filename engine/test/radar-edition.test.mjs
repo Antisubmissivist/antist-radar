@@ -86,3 +86,16 @@ test('no page or public API a visitor can open reads the database', async () => 
   const helper = (n) => code.slice(code.indexOf(`function ${n}(`), code.indexOf('\n}', code.indexOf(`function ${n}(`)));
   for (const n of ['editionFile', 'editionHome', 'boardCandidates', 'withEdgeCache']) assert.doesNotMatch(helper(n), /\.DB\b/, n);
 });
+
+test('everything that changes stored news also renews the pages', async () => {
+  for (const f of ['radar', 'backfill-reviews', 'category-backfill', 'score-backfill']) {
+    assert.match(await readFile(new URL(`../scripts/${f}.mjs`, import.meta.url), 'utf8'), /await publishEdition\(/, f);
+  }
+});
+
+test('an ingest writes the database before R2, so no story can exist only in R2', async () => {
+  const code = await readFile(new URL('../../site/src/index.tsx', import.meta.url), 'utf8');
+  const ingest = code.slice(code.indexOf("app.post('/api/ingest'"), code.indexOf("app.get('/subscribe'"));
+  const saved = ingest.indexOf('DB.batch(evStmts)');
+  assert.ok(saved > 0 && ingest.indexOf('ARCHIVE.put(') > saved);
+});
